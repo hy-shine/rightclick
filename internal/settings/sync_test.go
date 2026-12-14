@@ -10,8 +10,7 @@ import (
 	"github.com/hy-shine/rightclick/internal/config"
 )
 
-// TestSettingsMenuGroupsMatchFinderExtension ensures pane_menu.go stays in lockstep
-// with MenuConfig.swift for group structure and visual sections.
+// TestSettingsMenuGroupsMatchFinderExtension checks the default order and preview metadata.
 func TestSettingsMenuGroupsMatchFinderExtension(t *testing.T) {
 	path := filepath.Join("..", "..", "extension", "RightClickFinderSync", "MenuConfig.swift")
 	src, err := os.ReadFile(path)
@@ -39,9 +38,6 @@ func TestSettingsMenuGroupsMatchFinderExtension(t *testing.T) {
 		}
 		if _, ok := menuContexts[item.ID]; !ok {
 			t.Errorf("menuContexts missing %q", item.ID)
-		}
-		if sec := menuVisualSection(item.ID); sec < 0 || sec > 5 {
-			t.Errorf("menuVisualSection(%q) = %d out of range", item.ID, sec)
 		}
 	}
 }

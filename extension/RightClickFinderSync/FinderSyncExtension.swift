@@ -80,7 +80,6 @@ final class FinderSyncExtension: FIFinderSync {
                 }
             }
         }
-        var lastSubmenuSection: Int?
         for id in enabled {
             let item: NSMenuItem
             if id.contains(":") {
@@ -132,11 +131,7 @@ final class FinderSyncExtension: FIFinderSync {
             if location == FileTypeLocation.main {
                 menu.addItem(item)
             } else {
-                let section = MenuActions.visualSection(for: id)
-                if let prev = lastSubmenuSection, prev != section {
-                    submenu.addItem(NSMenuItem.separator())
-                }
-                lastSubmenuSection = section
+                // Finder can display separators from a sync extension as empty rows.
                 submenu.addItem(item)
             }
         }

@@ -178,7 +178,7 @@ enum Templates {
 
 /// Action IDs. Each ID is also the action name in the rightclick:// URL.
 enum MenuActions {
-    /// Groups in the order they appear in the submenu. Within a group, config order applies.
+    /// Groups define the default order. Saved entries follow the user's order.
     static let groups: [[String]] = [
         ["new-file", "new-folder", "new-template", "paste-as-file"],
         ["copy-path", "copy-name", "copy-basename", "copy-content", "copy-to", "move-to", "copy-terminal-path", "copy-relative-path", "copy-markdown-link"],
@@ -200,29 +200,6 @@ enum MenuActions {
         "delete-permanently", "open-terminal", "add-template",
         "copy-terminal-path", "copy-relative-path", "copy-markdown-link", "chmod-x",
     ]
-
-    /// Visual section index inside the RightClick submenu so related actions stay grouped by separators.
-    static func visualSection(for id: String) -> Int {
-        if id.hasPrefix("app:") { return 2 }
-        if id.hasPrefix("folder:") { return 1 }
-        switch id {
-        case "new-file", "new-folder", "new-template", "paste-as-file", "add-template":
-            return 0
-        case "copy-path", "copy-name", "copy-basename", "copy-content", "copy-to", "move-to",
-             "favorite-folders", "copy-terminal-path", "copy-relative-path", "copy-markdown-link":
-            return 1
-        case "open-terminal":
-            return 2
-        case "zip", "unzip", "unzip-to-folder", "hash", "compare-hash":
-            return 3
-        case "chmod-x", "toggle-hidden":
-            return 4
-        case "delete-permanently":
-            return 5
-        default:
-            return 4
-        }
-    }
 
     /// The IDs to show, in display order, from the menuItems array. Entries with enabled = false
     /// are dropped. An ID missing from the array (for example, one added in a later version)

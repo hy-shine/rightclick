@@ -1,21 +1,20 @@
 package settings
 
 import (
+	"math"
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/hy-shine/rightclick/internal/config"
+	"github.com/hy-shine/rightclick/internal/locales"
 )
 
 // previewHas reports whether the preview shows label in place ctx.
 func previewHas(m *app, ctx int, label string) bool {
-	for _, item := range m.previewTopItems(ctx) {
-		if item.label == label {
-			return true
-		}
-	}
-	for _, g := range m.previewGroups(ctx) {
-		if slices.ContainsFunc(g, func(it previewItem) bool { return it.label == label }) {
+	for _, location := range locationValues() {
+		if slices.ContainsFunc(m.previewItems(ctx, location), func(it previewItem) bool { return it.label == label }) {
 			return true
 		}
 	}
@@ -68,6 +67,24 @@ func TestPreviewHidesDisabledEntries(t *testing.T) {
 	m.cfg.MenuItems[0].Enabled = false // new-file is the first entry of config.Default
 	if previewHas(m, ctxBlank, "New File") {
 		t.Error("New File still shows after it is switched off")
+	}
+}
+
+func TestPreviewKeepsCopyAndPasteActionsAdjacent(t *testing.T) {
+	model := readyApp(t)
+	model.cfg.MenuItems = []config.MenuItem{
+		{ID: "copy-basename", Enabled: true, Location: config.FileTypeSubmenu},
+		{ID: "paste-as-file", Enabled: true, Location: config.FileTypeSubmenu},
+	}
+	model.previewCtx = ctxBlank
+	screen := ui.NewTester(model.menuStage, 520, 640)
+	copyItem, copyOK := screen.Find(locales.MenuCopyBaseName())
+	pasteItem, pasteOK := screen.Find(locales.MenuPasteAsFile())
+	if !copyOK || !pasteOK {
+		t.Fatal("preview is missing the copy-basename or paste-as-file action")
+	}
+	if delta := pasteItem.Y - copyItem.Y; math.Abs(float64(delta-stageRow)) > 1 {
+		t.Errorf("paste-as-file starts %.1fpt after copy-basename, want one %dpt menu row", delta, stageRow)
 	}
 }
 

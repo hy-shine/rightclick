@@ -86,8 +86,8 @@ func TestPreviewSubmenuTracksTheParentEntry(t *testing.T) {
 		}
 		screen := ui.NewTester(model.menuStage, 520, 640)
 		parent, parentOK := screen.Find(locales.AppName())
-		groups := model.previewGroups(model.previewCtx)
-		child, childOK := screen.Find(groups[0][0].label)
+		items := model.previewItems(model.previewCtx, config.FileTypeSubmenu)
+		child, childOK := screen.Find(items[0].label)
 		if !parentOK || !childOK {
 			t.Fatal("the parent or submenu entry is missing")
 		}

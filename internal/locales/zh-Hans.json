@@ -314,7 +314,7 @@
   "menuSectionMain": "访达主菜单",
   "menuSectionMainHint": "直接出现在右键一级菜单中，建议只放最高频的动作。",
   "menuSectionSub": "右键助手子菜单",
-  "menuSectionSubHint": "收纳在“右键助手”二级菜单中，按功能分组展示。",
+  "menuSectionSubHint": "“右键助手”子菜单按下方列表的顺序显示操作。",
   "menuSectionMainEmpty": "主菜单暂无项目，可将下方项的位置切为“访达主菜单”以提升到此处。",
   "menuSectionSubEmpty": "助手子菜单暂无项目。",
   "contextZip": "ZIP 压缩包",

@@ -25,7 +25,7 @@ func TestMenuReordersShortcutsToTheTop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.MenuItems[0].Label != "Work Editor" || model.previewTopItems(ctxBlank)[0].label != "Work Editor" {
+	if saved.MenuItems[0].Label != "Work Editor" || model.previewItems(ctxBlank, config.FileTypeMain)[0].label != "Work Editor" {
 		t.Fatal("saved name or preview order differs from menu order")
 	}
 }

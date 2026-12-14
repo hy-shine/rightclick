@@ -173,10 +173,30 @@ precondition(!MenuActions.enabledIDs(from: nil).contains("delete-permanently"), 
 precondition(!MenuActions.enabledIDs(from: nil).contains("open-terminal"), "open with Terminal is on by default")
 precondition(MenuActions.enabledIDs(from: nil).contains("new-template"), "new-template should be on by default so added templates appear")
 precondition(!MenuActions.enabledIDs(from: nil).contains("add-template"), "add-template is on by default")
-if let defaultSubmenu = provider.buildMenu(target: fileTarget, config: nil, templates: [])?.items.first(where: { $0.title == "RightClick" })?.submenu {
-    precondition(defaultSubmenu.items.contains(where: { $0.isSeparatorItem }), "RightClick submenu lacks group separators")
-    precondition(defaultSubmenu.items.first?.isSeparatorItem == false && defaultSubmenu.items.last?.isSeparatorItem == false, "RightClick submenu has leading or trailing separator")
+
+// Keep actions from different groups adjacent in the user's chosen order.
+Localized.bundle = Bundle(url: stringsRoot.appendingPathComponent("zh-Hans.lproj"))!
+let neighboringActions = ["copy-basename", "paste-as-file"]
+let neighboringSettings = (neighboringActions + MenuActions.defaultOrder.filter { !neighboringActions.contains($0) }).map {
+    ["id": $0, "enabled": neighboringActions.contains($0), "location": "submenu"] as [String: Any]
 }
+let neighboringConfig = try JSONDecoder().decode(AppConfig.self, from: JSONSerialization.data(withJSONObject: ["menuItems": neighboringSettings]))
+guard let neighboringMenu = provider.buildMenu(target: target, config: neighboringConfig, templates: []),
+      let neighboringSubmenu = neighboringMenu.items.first(where: { $0.title == "右键助手" })?.submenu else {
+    fatalError("missing submenu for neighboring actions")
+}
+let neighboringRows = neighboringSubmenu.items.filter { !$0.isHidden }
+precondition(neighboringRows.map(\.title) == ["拷贝文件名（不含扩展名）", "粘贴为新文件"],
+             "neighboring copy and paste actions have an extra blank row")
+precondition(neighboringRows.allSatisfy { !$0.isSeparatorItem }, "a separator split the neighboring actions")
+precondition(neighboringRows.compactMap { provider.menuURL(for: $0)?.host } == neighboringActions,
+             "neighboring actions have the wrong routes")
+Localized.bundle = Bundle(url: stringsRoot.appendingPathComponent("en.lproj"))!
+guard let defaultSubmenu = provider.buildMenu(target: fileTarget, config: nil, templates: [])?.items.first(where: { $0.title == "RightClick" })?.submenu else {
+    fatalError("missing default RightClick submenu")
+}
+precondition(!defaultSubmenu.items.contains(where: { $0.isSeparatorItem }), "unexpected separator in the default submenu")
+
 let deleteOn = try JSONDecoder().decode(AppConfig.self, from: Data(#"{"menuItems":[{"id":"delete-permanently","enabled":true,"location":"submenu"}]}"#.utf8))
 let fileWithDelete = provider.buildMenu(target: fileTarget, config: deleteOn, templates: [])
 precondition(allTitles(fileWithDelete).contains("Delete Permanently"), "switched-on action is missing for a file")

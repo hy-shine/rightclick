@@ -314,7 +314,7 @@
   "menuSectionMain": "Finder Menu",
   "menuSectionMainHint": "Shown directly in the top-level right-click menu. Keep this focused.",
   "menuSectionSub": "RightClick Submenu",
-  "menuSectionSubHint": "Grouped neatly inside the RightClick submenu.",
+  "menuSectionSubHint": "Actions appear in the RightClick submenu in the order shown here.",
   "menuSectionMainEmpty": "No top-level items. Switch an item's location to Finder Menu to place it here.",
   "menuSectionSubEmpty": "No items in the RightClick submenu.",
   "contextZip": ".zip Archive",
