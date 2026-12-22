@@ -60,4 +60,4 @@ open build/darwin-arm64/RightClick.app
 
 ## License
 
-RightClick is released under the [MIT License](LICENSE). The bundled Lucide icons are under the ISC license; see `THIRD_PARTY_LICENSES.txt`.
+RightClick is released under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). The bundled Lucide icons are under the ISC license; see `THIRD_PARTY_LICENSES.txt`.

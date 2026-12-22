@@ -60,4 +60,4 @@ open build/darwin-arm64/RightClick.app
 
 ## 许可证
 
-右键助手以 [MIT 许可证](LICENSE) 发布。内置的 Lucide 图标采用 ISC 许可证，见 `THIRD_PARTY_LICENSES.txt`。
+右键助手以 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE) 发布。内置的 Lucide 图标采用 ISC 许可证，见 `THIRD_PARTY_LICENSES.txt`。
