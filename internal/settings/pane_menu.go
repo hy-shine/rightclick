@@ -77,9 +77,7 @@ func locationLabels() []string {
 	return []string{locales.LocFinderTopShort(), locales.LocInApp()}
 }
 
-// menuGroups lists the IDs of each group of the Finder submenu, in the order
-// the submenu shows them. It mirrors MenuActions.groups in
-// extension/RightClickFinderSync/MenuConfig.swift; change both together.
+// menuGroups mirrors the default order in MenuActions.groups in MenuConfig.swift.
 var menuGroups = [][]string{
 	{"new-file", "new-folder", "new-template", "paste-as-file"},
 	{"copy-path", "copy-name", "copy-basename", "copy-content", "copy-to", "move-to", "copy-terminal-path", "copy-relative-path", "copy-markdown-link"},
@@ -119,33 +117,6 @@ var menuContexts = map[string][]int{
 	"chmod-x":            {ctxFile, ctxZip, ctxTwoFiles},
 	"toggle-hidden":      {ctxBlank, ctxFolder},
 	"delete-permanently": {ctxFolder, ctxFile, ctxZip, ctxTwoFiles},
-}
-
-// menuVisualSection mirrors MenuActions.visualSection in MenuConfig.swift.
-func menuVisualSection(id string) int {
-	if strings.HasPrefix(id, "app:") {
-		return 2
-	}
-	if strings.HasPrefix(id, "folder:") {
-		return 1
-	}
-	switch id {
-	case "new-file", "new-folder", "new-template", "paste-as-file", "add-template":
-		return 0
-	case "copy-path", "copy-name", "copy-basename", "copy-content", "copy-to", "move-to",
-		"favorite-folders", "copy-terminal-path", "copy-relative-path", "copy-markdown-link":
-		return 1
-	case "open-terminal":
-		return 2
-	case "zip", "unzip", "unzip-to-folder", "hash", "compare-hash":
-		return 3
-	case "chmod-x", "toggle-hidden":
-		return 4
-	case "delete-permanently":
-		return 5
-	default:
-		return 4
-	}
 }
 
 const (
@@ -268,40 +239,12 @@ func (m *app) restoreDefaultMenu() {
 // previewItem is one entry of the menu preview.
 type previewItem struct{ id, label string }
 
-// previewGroups returns the submenu entries that the preview shows in place ctx,
-// grouped by visual section so the preview shows dividers just like Finder.
-func (m *app) previewGroups(ctx int) [][]previewItem {
-	var groups [][]previewItem
-	lastSection := -1
-	for _, item := range m.cfg.MenuItems {
-		if !item.Enabled || item.Location == config.FileTypeMain || !m.menuItemAvailable(item, ctx) {
-			continue
-		}
-		if isNestedNewFileItem(item.ID) {
-			continue
-		}
-		if item.ID == "new-file" && !m.hasNewFileContents() {
-			continue
-		}
-		sec := menuVisualSection(item.ID)
-		entry := previewItem{item.ID, m.menuEntry(item).label}
-		if len(groups) == 0 || sec != lastSection {
-			groups = append(groups, []previewItem{entry})
-			lastSection = sec
-		} else {
-			groups[len(groups)-1] = append(groups[len(groups)-1], entry)
-		}
-	}
-	return groups
-}
-
-func (m *app) previewTopItems(ctx int) []previewItem {
+// previewItems returns the visible actions at one menu level in the user's order.
+func (m *app) previewItems(ctx int, location string) []previewItem {
 	var items []previewItem
-	for _, item := range m.cfg.MenuItems {
-		if !item.Enabled || item.Location != config.FileTypeMain || !m.menuItemAvailable(item, ctx) {
-			continue
-		}
-		if isNestedNewFileItem(item.ID) {
+	for _, i := range m.locationRows(location) {
+		item := m.cfg.MenuItems[i]
+		if !item.Enabled || !m.menuItemAvailable(item, ctx) {
 			continue
 		}
 		if item.ID == "new-file" && !m.hasNewFileContents() {
@@ -614,11 +557,7 @@ func (m *app) menuStage(c *ui.Context) {
 // previewControls stays above the scroll area so the context can always be changed.
 func (m *app) previewControls(c *ui.Context) {
 	t := c.Theme()
-	groups := m.previewGroups(m.previewCtx)
-	n := len(m.previewTopItems(m.previewCtx))
-	for _, g := range groups {
-		n += len(g)
-	}
+	n := len(m.previewItems(m.previewCtx, config.FileTypeMain)) + len(m.previewItems(m.previewCtx, config.FileTypeSubmenu))
 	ui.Column(c).Gap(8).Children(func() {
 		m.placeSwitch(c)
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
@@ -631,14 +570,14 @@ func (m *app) previewControls(c *ui.Context) {
 func (m *app) previewMenus(c *ui.Context) {
 	ui.Row(c).Gap(stageGap).AlignItems(ui.Start).Children(func() {
 		m.parentMenu(c, parentWidth)
-		m.submenu(c, m.previewGroups(m.previewCtx), subWidth)
+		m.submenu(c, subWidth)
 	})
 }
 
 func (m *app) previewMenusCompact(c *ui.Context) {
 	ui.Row(c).Gap(stageGap).AlignItems(ui.Start).Children(func() {
 		m.parentMenu(c, compactParentWidth)
-		m.submenu(c, m.previewGroups(m.previewCtx), compactSubWidth)
+		m.submenu(c, compactSubWidth)
 	})
 }
 
@@ -688,7 +627,7 @@ func (m *app) parentMenu(c *ui.Context, width float32) {
 	menuCard(c, ui.Column(c).Width(width), 0).Children(func() {
 		bar(min(52, width*0.35))
 		bar(min(68, width*0.45))
-		for _, item := range m.previewTopItems(m.previewCtx) {
+		for _, item := range m.previewItems(m.previewCtx, config.FileTypeMain) {
 			ui.Row(c).Height(stageRow).Gap(5).Padding(0, 6).AlignItems(ui.Center).Children(func() {
 				m.entryMark(c, item.id, 13, t.TextMuted)
 				ui.Text(c, item.label).FontSize(sizeNote).SingleLine().Grow(1).MinWidth(0).Tooltip(item.label)
@@ -704,35 +643,30 @@ func (m *app) parentMenu(c *ui.Context, width float32) {
 	})
 }
 
-// submenu draws the app's submenu as Finder shows it in the chosen place, with
-// a line between groups. A row lights up under the pointer, as a menu's rows do.
-func (m *app) submenu(c *ui.Context, groups [][]previewItem, width float32) {
+// submenu draws consecutive action rows aligned with the parent menu entry.
+func (m *app) submenu(c *ui.Context, width float32) {
 	fill, text := c.Theme().Accent, c.Theme().AccentText
 	t := c.Theme()
-	top := float32((stageAbove + len(m.previewTopItems(m.previewCtx))) * stageRow)
+	top := float32((stageAbove + len(m.previewItems(m.previewCtx, config.FileTypeMain))) * stageRow)
+	items := m.previewItems(m.previewCtx, config.FileTypeSubmenu)
 	menuCard(c, ui.Column(c).Width(width).Margin(top, 0, 0, 0), 12).Children(func() {
-		for g, items := range groups {
-			if g > 0 {
-				ui.Divider(c).Margin(4, 6).Background(separatorColor(c))
-			}
-			for _, it := range items {
-				var icon, label ui.Element
-				row := ui.Row(c).Height(stageRow).Gap(8).Padding(0, 8).AlignItems(ui.Center).Radius(5).Children(func() {
-					iconColor := t.TextMuted
-					if it.id == "delete-permanently" {
-						iconColor = t.Danger
-					}
-					icon = m.entryMark(c, it.id, 15, iconColor)
-					label = ui.Text(c, it.label).FontSize(sizeNote).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0).Tooltip(it.label)
-				})
-				if row.Hovered() {
-					row.Background(fill)
-					icon.TextColor(text)
-					label.TextColor(text)
+		for _, it := range items {
+			var icon, label ui.Element
+			row := ui.Row(c).Height(stageRow).Gap(8).Padding(0, 8).AlignItems(ui.Center).Radius(5).Children(func() {
+				iconColor := t.TextMuted
+				if it.id == "delete-permanently" {
+					iconColor = t.Danger
 				}
+				icon = m.entryMark(c, it.id, 15, iconColor)
+				label = ui.Text(c, it.label).FontSize(sizeNote).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0).Tooltip(it.label)
+			})
+			if row.Hovered() {
+				row.Background(fill)
+				icon.TextColor(text)
+				label.TextColor(text)
 			}
 		}
-		if len(groups) == 0 {
+		if len(items) == 0 {
 			ui.Text(c, locales.NoItems()).FontSize(sizeNote).TextColor(t.TextMuted).Padding(8, 8)
 		}
 	})

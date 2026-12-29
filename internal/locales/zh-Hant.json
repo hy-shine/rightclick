@@ -314,7 +314,7 @@
   "menuSectionMain": "Finder 主選單",
   "menuSectionMainHint": "直接出現在右鍵一級選單中，建議僅放最高頻的動作。",
   "menuSectionSub": "右鍵助手子選單",
-  "menuSectionSubHint": "收納在「右鍵助手」二級選單中，依功能分組顯示。",
+  "menuSectionSubHint": "「右鍵助手」子選單依下方列表的順序顯示操作。",
   "menuSectionMainEmpty": "主選單暫無項目，可將下方項的位置切為「Finder 主選單」以提升到此處。",
   "menuSectionSubEmpty": "助手子選單暫無項目。",
   "contextZip": "ZIP 壓縮檔",

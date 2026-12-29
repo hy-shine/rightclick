@@ -3206,11 +3206,11 @@ func (msgs Messages) MenuSectionSub() string {
 	return Catalog.Format(msgs.locale, "menuSectionSub", nil)
 }
 
-// MenuSectionSubHint says "Grouped neatly inside the RightClick submenu."
+// MenuSectionSubHint says "Actions appear in the RightClick submenu in the order shown here."
 // in the language the app shows.
 func MenuSectionSubHint() string { return In(i18n.Locale()).MenuSectionSubHint() }
 
-// MenuSectionSubHint says "Grouped neatly inside the RightClick submenu."
+// MenuSectionSubHint says "Actions appear in the RightClick submenu in the order shown here."
 // in the language of msgs.
 func (msgs Messages) MenuSectionSubHint() string {
 	return Catalog.Format(msgs.locale, "menuSectionSubHint", nil)

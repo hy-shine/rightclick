@@ -173,10 +173,30 @@ precondition(!MenuActions.enabledIDs(from: nil).contains("delete-permanently"), 
 precondition(!MenuActions.enabledIDs(from: nil).contains("open-terminal"), "open with Terminal is on by default")
 precondition(MenuActions.enabledIDs(from: nil).contains("new-template"), "new-template should be on by default so added templates appear")
 precondition(!MenuActions.enabledIDs(from: nil).contains("add-template"), "add-template is on by default")
-if let defaultSubmenu = provider.buildMenu(target: fileTarget, config: nil, templates: [])?.items.first(where: { $0.title == "RightClick" })?.submenu {
-    precondition(defaultSubmenu.items.contains(where: { $0.isSeparatorItem }), "RightClick submenu lacks group separators")
-    precondition(defaultSubmenu.items.first?.isSeparatorItem == false && defaultSubmenu.items.last?.isSeparatorItem == false, "RightClick submenu has leading or trailing separator")
+
+// Keep actions from different groups adjacent in the user's chosen order.
+Localized.bundle = Bundle(url: stringsRoot.appendingPathComponent("zh-Hans.lproj"))!
+let neighboringActions = ["copy-basename", "paste-as-file"]
+let neighboringSettings = (neighboringActions + MenuActions.defaultOrder.filter { !neighboringActions.contains($0) }).map {
+    ["id": $0, "enabled": neighboringActions.contains($0), "location": "submenu"] as [String: Any]
 }
+let neighboringConfig = try JSONDecoder().decode(AppConfig.self, from: JSONSerialization.data(withJSONObject: ["menuItems": neighboringSettings]))
+guard let neighboringMenu = provider.buildMenu(target: target, config: neighboringConfig, templates: []),
+      let neighboringSubmenu = neighboringMenu.items.first(where: { $0.title == "右键助手" })?.submenu else {
+    fatalError("missing submenu for neighboring actions")
+}
+let neighboringRows = neighboringSubmenu.items.filter { !$0.isHidden }
+precondition(neighboringRows.map(\.title) == ["拷贝文件名（不含扩展名）", "粘贴为新文件"],
+             "neighboring copy and paste actions have an extra blank row")
+precondition(neighboringRows.allSatisfy { !$0.isSeparatorItem }, "a separator split the neighboring actions")
+precondition(neighboringRows.compactMap { provider.menuURL(for: $0)?.host } == neighboringActions,
+             "neighboring actions have the wrong routes")
+Localized.bundle = Bundle(url: stringsRoot.appendingPathComponent("en.lproj"))!
+guard let defaultSubmenu = provider.buildMenu(target: fileTarget, config: nil, templates: [])?.items.first(where: { $0.title == "RightClick" })?.submenu else {
+    fatalError("missing default RightClick submenu")
+}
+precondition(!defaultSubmenu.items.contains(where: { $0.isSeparatorItem }), "unexpected separator in the default submenu")
+
 let deleteOn = try JSONDecoder().decode(AppConfig.self, from: Data(#"{"menuItems":[{"id":"delete-permanently","enabled":true,"location":"submenu"}]}"#.utf8))
 let fileWithDelete = provider.buildMenu(target: fileTarget, config: deleteOn, templates: [])
 precondition(allTitles(fileWithDelete).contains("Delete Permanently"), "switched-on action is missing for a file")
@@ -352,3 +372,143 @@ precondition(!symlinkTarget.allows("copy-content"), "copy-content unexpectedly a
 precondition(!symlinkTarget.allows("chmod-x"), "chmod-x unexpectedly allowed on symbolic link")
 precondition(twoSymlinksTarget.allows("compare-hash"), "compare-hash must remain allowed on two file symlinks")
 print("Make executable default, contexts, icon, and route verified")
+
+// FileIcons warms all catalog SVGs once, preserves template mode for monochrome
+// document types, and falls back to one cached doc symbol for unknown extensions.
+let fileIconsRoot = stringsRoot.deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("internal/catalog/icons")
+FileIcons.warm(from: fileIconsRoot)
+for ft in FileTypes.defaults {
+    let first = FileIcons.image(for: ft.ext)
+    let second = FileIcons.image(for: ft.ext)
+    precondition(first != nil, "missing file icon for \(ft.ext)")
+    precondition(first === second, "file icon for \(ft.ext) was not reused from cache")
+}
+precondition(FileIcons.image(for: "txt")?.isTemplate == true, "txt icon lost template treatment")
+precondition(FileIcons.image(for: "md")?.isTemplate == true, "md icon lost template treatment")
+precondition(FileIcons.image(for: "rtf")?.isTemplate == true, "rtf icon lost template treatment")
+precondition(FileIcons.image(for: "MD") === FileIcons.image(for: "md"), "extension lookup must be case-insensitive")
+precondition(FileIcons.image(for: "docx")?.isTemplate == false, "docx icon unexpectedly became a template")
+precondition(FileIcons.image(for: "json")?.isTemplate == false, "json icon unexpectedly became a template")
+let unknownFirst = FileIcons.image(for: "yaml")
+let unknownSecond = FileIcons.image(for: "unknown-ext")
+precondition(unknownFirst != nil && unknownFirst === unknownSecond, "unknown file extensions did not share the cached fallback icon")
+guard let cachedNewFileMenu = provider.buildMenu(target: target, config: config, templates: templates),
+      let cachedNewFile = cachedNewFileMenu.items.first(where: { $0.title == "New File" }),
+      let cachedJSON = cachedNewFile.submenu?.items.first(where: { $0.title == "JSON" }),
+      let cachedTemplate = cachedNewFile.submenu?.items.first(where: { $0.title == "Meeting Notes" }) else {
+    fatalError("missing New File items for FileIcons cache test")
+}
+precondition(cachedJSON.image === FileIcons.image(for: "json"), "file type menu item did not reuse cached icon")
+precondition(cachedTemplate.image === FileIcons.image(for: "md"), "template menu item did not reuse cached icon")
+print("FileIcons warm cache, template treatment, and fallback verified")
+
+// CachedJSONFile avoids re-reading unchanged files and invalidates on atomic replace,
+// in-place edit, corruption, deletion, and recreation.
+let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("rc_cache_test_\(UUID().uuidString)", isDirectory: true)
+try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: cacheDir) }
+let tempConfigURL = cacheDir.appendingPathComponent("config.json")
+let tempTemplatesURL = cacheDir.appendingPathComponent("templates.json")
+
+let configCache = CachedJSONFile<AppConfig>()
+precondition(configCache.load(from: tempConfigURL) == nil, "missing config file returned a value")
+precondition(configCache.decodeCount == 0, "missing config file should not decode")
+
+try Data(#"{"language":"en","programs":["Finder"]}"#.utf8).write(to: tempConfigURL)
+let firstLoaded = configCache.load(from: tempConfigURL)
+precondition(firstLoaded?.language == "en" && firstLoaded?.resolvedPrograms == ["Finder"], "initial config load failed")
+precondition(configCache.decodeCount == 1, "initial load should decode once")
+let secondLoaded = configCache.load(from: tempConfigURL)
+precondition(secondLoaded?.language == "en", "cached config load failed")
+precondition(configCache.decodeCount == 1, "unchanged config file was decoded again")
+
+// Atomic replacement via temp file + rename (matching Go's writeAtomic).
+let atomicTemp = cacheDir.appendingPathComponent("config.tmp")
+try Data(#"{"language":"zh-Hans","programs":["Finder","Safari"]}"#.utf8).write(to: atomicTemp)
+precondition(rename(atomicTemp.path, tempConfigURL.path) == 0, "atomic rename failed")
+let atomicLoaded = configCache.load(from: tempConfigURL)
+precondition(atomicLoaded?.language == "zh-Hans" && atomicLoaded?.resolvedPrograms == ["Finder", "Safari"], "atomic config replacement was not picked up")
+precondition(configCache.decodeCount == 2, "atomic replacement should decode once")
+
+// In-place overwrite with different content.
+let handle = try FileHandle(forWritingTo: tempConfigURL)
+try handle.truncate(atOffset: 0)
+try handle.write(contentsOf: Data(#"{"language":"zh-Hant","programs":["Finder"]}"#.utf8))
+try handle.close()
+let inPlaceLoaded = configCache.load(from: tempConfigURL)
+precondition(inPlaceLoaded?.language == "zh-Hant", "in-place config edit was not picked up")
+precondition(configCache.decodeCount == 3, "in-place edit should decode once")
+
+// Corrupt JSON returns nil and recovers once repaired.
+try Data("not-json".utf8).write(to: tempConfigURL, options: .atomic)
+precondition(configCache.load(from: tempConfigURL) == nil, "corrupt config did not return nil")
+precondition(configCache.decodeCount == 4, "corrupt config should decode once")
+precondition(configCache.load(from: tempConfigURL) == nil && configCache.decodeCount == 4, "unchanged corrupt config was decoded again")
+
+// Deletion clears the cache, and recreation loads cleanly.
+try FileManager.default.removeItem(at: tempConfigURL)
+precondition(configCache.load(from: tempConfigURL) == nil, "deleted config still returned cached value")
+try Data(#"{"language":"en"}"#.utf8).write(to: tempConfigURL, options: .atomic)
+precondition(configCache.load(from: tempConfigURL)?.language == "en", "recreated config did not reload")
+precondition(configCache.decodeCount == 5, "recreated config should decode once")
+
+// Templates.load(from:) tracks file creation, updates, and deletion.
+precondition(Templates.load(from: tempTemplatesURL).isEmpty, "missing templates file should return empty list")
+try Data(#"[{"name":"note.md","label":"Note"}]"#.utf8).write(to: tempTemplatesURL, options: .atomic)
+precondition(Templates.load(from: tempTemplatesURL).map(\.name) == ["note.md"], "templates did not load")
+try Data(#"[{"name":"spec.md","label":"Spec"}]"#.utf8).write(to: tempTemplatesURL, options: .atomic)
+precondition(Templates.load(from: tempTemplatesURL).map(\.name) == ["spec.md"], "updated templates did not reload")
+try FileManager.default.removeItem(at: tempTemplatesURL)
+precondition(Templates.load(from: tempTemplatesURL).isEmpty, "deleted templates did not clear")
+print("CachedJSONFile invalidation for config and templates verified")
+
+// ProgramIcons warms entries, expires negative cache hits after TTL, and prunes removed apps.
+let baseTime = Date(timeIntervalSinceReferenceDate: 1_000_000)
+ProgramIcons.reset()
+ProgramIcons.warm(programs: ["Finder", "No Such Program Here"], now: baseTime)
+let warmedFinderIcon = ProgramIcons.image(for: "Finder", now: baseTime)
+precondition(warmedFinderIcon != nil && warmedFinderIcon === ProgramIcons.image(for: "Finder", now: baseTime.addingTimeInterval(120)),
+             "positive ProgramIcons entry was not retained")
+precondition(ProgramIcons.hasCachedEntry(for: "No Such Program Here", at: baseTime.addingTimeInterval(30)),
+             "negative ProgramIcons entry expired too early")
+precondition(!ProgramIcons.hasCachedEntry(for: "No Such Program Here", at: baseTime.addingTimeInterval(ProgramIcons.negativeCacheTTL + 1)),
+             "negative ProgramIcons entry did not expire after TTL")
+ProgramIcons.prune(keeping: ["Finder"])
+precondition(ProgramIcons.hasCachedEntry(for: "Finder", at: baseTime), "pruning dropped an active program")
+precondition(!ProgramIcons.hasCachedEntry(for: "No Such Program Here", at: baseTime), "pruning kept a removed program")
+precondition(ProgramIcons.image(for: "Finder", now: baseTime) === warmedFinderIcon, "pruning replaced an active program icon")
+print("ProgramIcons warm, negative TTL, and pruning verified")
+
+// MenuTarget.Item loads resource metadata lazily and caches it per item.
+var statCount = 0
+func countingItem(_ path: String, isDirectory: Bool = false, isSymbolicLink: Bool = false) -> MenuTarget.Item {
+    MenuTarget.Item(url: URL(fileURLWithPath: path)) { _ in
+        statCount += 1
+        return (isDirectory, isSymbolicLink)
+    }
+}
+
+let lazyBlank = MenuTarget(items: [countingItem("/private/tmp", isDirectory: true)], isBlankArea: true)
+_ = provider.buildMenu(target: lazyBlank, config: nil, templates: [])
+precondition(statCount == 0, "blank-area menu unexpectedly queried item metadata (\(statCount) times)")
+
+let manyFiles = MenuTarget(items: (1...5).map { countingItem("/private/tmp/file\($0).txt") }, isBlankArea: false)
+_ = provider.buildMenu(target: manyFiles, config: nil, templates: [])
+precondition(statCount == 0, "multi-selection with default config unexpectedly queried item metadata (\(statCount) times)")
+
+let lazySingle = MenuTarget(items: [countingItem("/private/tmp/one.txt")], isBlankArea: false)
+_ = provider.buildMenu(target: lazySingle, config: nil, templates: [])
+precondition(statCount == 1, "single-file menu should query metadata once, got \(statCount)")
+
+statCount = 0
+let shortCircuitItems = [
+    countingItem("/private/tmp/dir", isDirectory: true),
+    countingItem("/private/tmp/a.txt"),
+    countingItem("/private/tmp/b.txt"),
+    countingItem("/private/tmp/c.txt"),
+]
+let shortCircuitTarget = MenuTarget(items: shortCircuitItems, isBlankArea: false)
+_ = provider.buildMenu(target: shortCircuitTarget, config: chmodConfig, templates: [])
+precondition(statCount == 1, "chmod-x did not short-circuit on the first directory, got \(statCount)")
+print("MenuTarget lazy metadata loading and short-circuiting verified")
