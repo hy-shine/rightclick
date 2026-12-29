@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.7 - 2026-12-29
+
+### Changed
+
+- Cache Finder menu icons, settings, and template metadata, and read selected-item metadata only when needed to reduce repeated work when opening menus.
+- Change the project license from MIT to the MIT + NO CLAUDE License (MITNC-1.0).
+
+### Fixed
+
+- Remove blank rows between actions in the RightClick submenu and its Settings preview.
+
 ## 0.1.6 - 2026-11-18
 
 ### Changed
