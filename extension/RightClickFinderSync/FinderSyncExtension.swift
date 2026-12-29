@@ -18,7 +18,16 @@ final class FinderSyncExtension: FIFinderSync {
         // Finder shows the menu in every folder.
         FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
         // The menu must not load icons on the main thread, so they warm up here.
-        DispatchQueue.global(qos: .utility).async { ActionIcons.warm() }
+        DispatchQueue.global(qos: .utility).async {
+            ActionIcons.warm()
+            FileIcons.warm()
+            let config = AppConfig.load()
+            _ = Templates.load()
+            let programs = config?.resolvedPrograms ?? []
+            if !programs.isEmpty {
+                ProgramIcons.warm(programs: programs)
+            }
+        }
     }
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
@@ -37,20 +46,19 @@ final class FinderSyncExtension: FIFinderSync {
             return nil
         }
 
-        // config.json is read on every menu open, so edits in the main app apply without restarting the extension.
+        // Settings and templates are cached by file metadata so edits apply immediately without re-reading unchanged files.
         let config = AppConfig.load()
+        ProgramIcons.prune(keeping: Set(config?.resolvedPrograms ?? []))
         Localized.select(language: config?.language)
-        return buildMenu(target: target, config: config, templates: Templates.load())
+        let templates = target.newItemFolder != nil ? Templates.load() : []
+        return buildMenu(target: target, config: config, templates: templates)
     }
 
     func buildMenu(target: MenuTarget, config: AppConfig?, templates: [TemplateEntry]) -> NSMenu? {
         actionURLs = []
         let enabled = MenuActions.enabledIDs(from: config?.menuItems)
         let fileTypes = FileTypes.resolved(from: config?.fileTypes)
-        // Older files kept editors and terminals separately; merge them until the
-        // app rewrites the file with one program list.
-        let legacyPrograms = (config?.editors ?? []) + (config?.terminals ?? [])
-        let programs = config?.programs ?? legacyPrograms
+        let programs = config?.resolvedPrograms ?? []
         let visibleTemplates = templates.filter { $0.disabled != true }
         let favorites = (config?.favoriteFolders ?? []).filter { $0.enabled }
         let menu = NSMenu(title: "")
@@ -233,14 +241,9 @@ final class FinderSyncExtension: FIFinderSync {
         return item
     }
 
-    /// Draws a small document badge with the type's shorthand and color. A small
-    /// bitmap keeps Finder's menu crisp and needs no external image assets.
+    /// Returns the cached icon for a file extension, or the generic document symbol.
     private func fileTypeImage(_ id: String) -> NSImage? {
-        guard let url = Bundle(for: FinderSyncExtension.self).url(forResource: id, withExtension: "svg", subdirectory: "FileIcons"),
-              let image = NSImage(contentsOf: url) else { return NSImage(systemSymbolName: "doc", accessibilityDescription: nil) }
-        image.size = NSSize(width: 16, height: 16)
-        image.isTemplate = ["txt", "md", "rtf"].contains(id)
-        return image
+        FileIcons.image(for: id)
     }
 
     /// A leaf item. Clicking it opens rightclick://<urlAction>?<params> in the main app.
@@ -324,15 +327,41 @@ final class FinderSyncExtension: FIFinderSync {
 /// What the menu acts on: the blank area of a folder, or the selected items.
 struct MenuTarget {
     struct Item {
-        let url: URL
-        let isDirectory: Bool
-        let isSymbolicLink: Bool
+        private final class Metadata {
+            let loader: (URL) -> (isDirectory: Bool, isSymbolicLink: Bool)
+            private var loaded: (isDirectory: Bool, isSymbolicLink: Bool)?
 
-        init(url: URL) {
+            init(loader: @escaping (URL) -> (isDirectory: Bool, isSymbolicLink: Bool)) {
+                self.loader = loader
+            }
+
+            func resolve(url: URL) -> (isDirectory: Bool, isSymbolicLink: Bool) {
+                if let loaded { return loaded }
+                let values = loader(url)
+                loaded = values
+                return values
+            }
+        }
+
+        let url: URL
+        private let metadata: Metadata
+
+        init(url: URL, metadataLoader: ((URL) -> (isDirectory: Bool, isSymbolicLink: Bool))? = nil) {
             self.url = url
+            self.metadata = Metadata(loader: metadataLoader ?? Self.defaultMetadata)
+        }
+
+        var isDirectory: Bool {
+            metadata.resolve(url: url).isDirectory
+        }
+
+        var isSymbolicLink: Bool {
+            metadata.resolve(url: url).isSymbolicLink
+        }
+
+        private static func defaultMetadata(for url: URL) -> (isDirectory: Bool, isSymbolicLink: Bool) {
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            self.isDirectory = values?.isDirectory ?? false
-            self.isSymbolicLink = values?.isSymbolicLink ?? false
+            return (values?.isDirectory ?? false, values?.isSymbolicLink ?? false)
         }
     }
 
